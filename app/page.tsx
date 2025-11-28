@@ -1,65 +1,168 @@
-import Image from "next/image";
+"use client"
 
+import { useState, useEffect } from "react"
+import { Plus } from "lucide-react"
+import TimezoneSelector from "@/components/timezone-selector"
+import TimeslotList from "@/components/timeslot-list"
+import TimeslotDetailsModal from "@/components/timeslot-details-modal"
+import LoadingState from "@/components/loading-state"
+import ErrorState from "@/components/error-state"
+import type { Timezone, SelectedTimeslotData } from "@/types"
+import { convertTimeslotToTimezone } from "@/utils/timezone-converter"
+
+/**
+ * Home Component - Main Application Page
+ * Manages state for timezone, timeslots, and UI modals
+ */
 export default function Home() {
+  const [timezones, setTimezones] = useState<Timezone[]>([])
+  const [utcTimeslots, setUtcTimeslots] = useState<string[]>([])
+  const [selectedTimezone, setSelectedTimezone] = useState<Timezone | null>(null)
+  const [selectedTimeslot, setSelectedTimeslot] = useState<string | null>(null)
+  const [timeslotDetails, setTimeslotDetails] = useState<SelectedTimeslotData | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [addTimezoneModalOpen, setAddTimezoneModalOpen] = useState(false)
+  const [addTimeslotModalOpen, setAddTimeslotModalOpen] = useState(false)
+  const [detailsModalOpen, setDetailsModalOpen] = useState(false)
+
+  // Fetch timezones and timeslots on mount
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        setLoading(true)
+        const tzResponse = await fetch("/api/timezones")
+        if (!tzResponse.ok) throw new Error("Failed to fetch timezones")
+        const tzData = await tzResponse.json()
+        setTimezones(tzData)
+
+        const tsResponse = await fetch("/api/timeslots")
+        if (!tsResponse.ok) throw new Error("Failed to fetch timeslots")
+        const tsData = await tsResponse.json()
+        setUtcTimeslots(tsData)
+
+        // Set default timezone to UTC
+        const utcTimezone: Timezone = {
+          id: "UTC",
+          name: "Coordinated Universal Time",
+          offset: 0,
+        }
+        setSelectedTimezone(utcTimezone)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "An error occurred")
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchData()
+  }, [])
+
+  // Handle timezone change
+  const handleTimezoneChange = (timezone: Timezone) => {
+    setSelectedTimezone(timezone)
+    setSelectedTimeslot(null)
+    setTimeslotDetails(null)
+    setDetailsModalOpen(false)
+  }
+
+  // Handle timeslot selection
+  const handleTimeslotSelect = (timeslot: string) => {
+    setSelectedTimeslot(timeslot)
+    setDetailsModalOpen(false)
+  }
+
+  const handleShowDetails = () => {
+    if (selectedTimeslot && selectedTimezone) {
+      const utcTime = utcTimeslots.find(
+        (slot) => convertTimeslotToTimezone(slot, selectedTimezone.offset) === selectedTimeslot,
+      )
+
+      const details: SelectedTimeslotData = {
+        utcTimeslot: utcTime || selectedTimeslot,
+        convertedTimeslot: selectedTimeslot,
+        timezone: selectedTimezone,
+      }
+      setTimeslotDetails(details)
+      setDetailsModalOpen(true)
+    }
+  }
+
+  // Handle successful data addition
+  const handleDataAdded = async () => {
+    try {
+      const tzResponse = await fetch("/api/timezones")
+      if (tzResponse.ok) {
+        const tzData = await tzResponse.json()
+        setTimezones(tzData)
+      }
+
+      const tsResponse = await fetch("/api/timeslots")
+      if (tsResponse.ok) {
+        const tsData = await tsResponse.json()
+        setUtcTimeslots(tsData)
+      }
+    } catch (err) {
+      console.error("Error refreshing data:", err)
+    }
+  }
+
+  if (loading) return <LoadingState />
+  if (error) return <ErrorState error={error} />
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <main className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-4 md:p-8">
+      <div className="max-w-6xl mx-auto">
+        {/* Header */}
+        <div className="mb-8">
+          <h1 className="text-4xl font-bold text-white mb-2">Timezone & Timeslot Manager</h1>
+          <p className="text-slate-400">Select a timezone and manage timeslots across different regions</p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+
+        <div className="grid grid-cols-1 gap-6">
+          {/* Left Panel - Timezone Selector */}
+          <div className="lg:col-span-2">
+            <div className="bg-slate-800 border border-slate-700 rounded-lg p-6">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-lg font-semibold text-white">Select Timezone</h2>
+              </div>
+              <TimezoneSelector
+                timezones={timezones}
+                selectedTimezone={selectedTimezone}
+                onTimezoneChange={handleTimezoneChange}
+              />
+            </div>
+          </div>
+
+          {/* Middle & Right Panel - Timeslot List */}
+          <div className="lg:col-span-2">
+            <div className="space-y-6">
+              {/* Timeslot List */}
+              <div className="bg-slate-800 border border-slate-700 rounded-lg p-6">
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="text-lg font-semibold text-white">Available Timeslots</h2>
+                </div>
+                <TimeslotList
+                  utcTimeslots={utcTimeslots}
+                  selectedTimezone={selectedTimezone}
+                  selectedTimeslot={selectedTimeslot}
+                  onTimeslotSelect={handleTimeslotSelect}
+                  onShowDetails={handleShowDetails}
+                />
+              </div>
+            </div>
+          </div>
         </div>
-      </main>
-    </div>
-  );
+      </div>
+
+      <TimeslotDetailsModal
+        details={timeslotDetails}
+        isOpen={detailsModalOpen}
+        onClose={() => setDetailsModalOpen(false)}
+      />
+
+   
+
+    </main>
+  )
 }
